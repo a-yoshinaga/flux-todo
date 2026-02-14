@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FLUX // TODO</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: rgba(255,255,255,0.03);
+    --surface-hover: rgba(255,255,255,0.06);
+    --border: rgba(255,255,255,0.06);
+    --border-focus: rgba(99,102,241,0.5);
+    --text: #e2e8f0;
+    --text-dim: #64748b;
+    --text-muted: #334155;
+    --accent: #818cf8;
+    --accent-glow: rgba(129,140,248,0.15);
+    --danger: #f87171;
+    --success: #34d399;
+    --gradient-1: #818cf8;
+    --gradient-2: #c084fc;
+    --gradient-3: #f472b6;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Ambient background */
+  .ambient {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .ambient .orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(120px);
+    opacity: 0.12;
+    animation: drift 20s ease-in-out infinite;
+  }
+  .ambient .orb:nth-child(1) {
+    width: 600px; height: 600px;
+    background: var(--gradient-1);
+    top: -200px; left: -100px;
+    animation-duration: 25s;
+  }
+  .ambient .orb:nth-child(2) {
+    width: 500px; height: 500px;
+    background: var(--gradient-2);
+    bottom: -150px; right: -100px;
+    animation-duration: 30s;
+    animation-delay: -5s;
+  }
+  .ambient .orb:nth-child(3) {
+    width: 400px; height: 400px;
+    background: var(--gradient-3);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    animation-duration: 35s;
+    animation-delay: -10s;
+  }
+  @keyframes drift {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    25% { transform: translate(30px, -40px) scale(1.05); }
+    50% { transform: translate(-20px, 20px) scale(0.95); }
+    75% { transform: translate(40px, 30px) scale(1.02); }
+  }
+
+  /* Grid pattern overlay */
+  .grid-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+  }
+
+  /* Layout */
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 60px 24px 120px;
+  }
+
+  /* Header */
+  .header {
+    margin-bottom: 48px;
+  }
+  .logo {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .logo::before {
+    content: '';
+    display: block;
+    width: 8px;
+    height: 8px;
+    background: var(--accent);
+    border-radius: 2px;
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+  @keyframes pulse-dot {
+    0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--accent-glow); }
+    50% { opacity: 0.6; box-shadow: 0 0 0 8px transparent; }
+  }
+  .title {
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: -1.5px;
+    background: linear-gradient(135deg, var(--gradient-1), var(--gradient-2), var(--gradient-3));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+  }
+  .stats {
+    display: flex;
+    gap: 24px;
+    margin-top: 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .stats span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .stats .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+  }
+  .stats .dot.active { background: var(--accent); }
+  .stats .dot.done { background: var(--success); }
+
+  /* Input area */
+  .input-area {
+    position: relative;
+    margin-bottom: 32px;
+  }
+  .input-wrapper {
+    display: flex;
+    align-items: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 4px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .input-wrapper:focus-within {
+    border-color: var(--border-focus);
+    box-shadow: 0 0 0 4px var(--accent-glow), 0 8px 32px rgba(0,0,0,0.3);
+    background: rgba(255,255,255,0.05);
+  }
+  .input-wrapper input {
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 15px;
+    padding: 14px 16px;
+    font-weight: 400;
+  }
+  .input-wrapper input::placeholder {
+    color: var(--text-muted);
+  }
+  .input-wrapper .priority-selector {
+    display: flex;
+    gap: 2px;
+    padding: 0 4px;
+  }
+  .priority-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .priority-btn:hover { background: var(--surface-hover); }
+  .priority-btn.selected.p1 { background: rgba(248,113,113,0.15); color: #f87171; border-color: rgba(248,113,113,0.3); }
+  .priority-btn.selected.p2 { background: rgba(251,191,36,0.15); color: #fbbf24; border-color: rgba(251,191,36,0.3); }
+  .priority-btn.selected.p3 { background: rgba(129,140,248,0.15); color: #818cf8; border-color: rgba(129,140,248,0.3); }
+  .add-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, var(--gradient-1), var(--gradient-2));
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+    flex-shrink: 0;
+  }
+  .add-btn:hover { transform: scale(1.05); box-shadow: 0 4px 16px var(--accent-glow); }
+  .add-btn:active { transform: scale(0.95); }
+
+  .shortcut-hint {
+    position: absolute;
+    bottom: -24px;
+    right: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.5px;
+  }
+  .shortcut-hint kbd {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 10px;
+  }
+
+  /* Filter tabs */
+  .filters {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 24px;
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    width: fit-content;
+  }
+  .filter-btn {
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .filter-btn:hover { color: var(--text); }
+  .filter-btn.active {
+    background: rgba(129,140,248,0.12);
+    color: var(--accent);
+  }
+  .filter-btn .count {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    margin-left: 6px;
+    opacity: 0.7;
+  }
+
+  /* Task list */
+  .task-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .task-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    cursor: default;
+    animation: slideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    position: relative;
+    overflow: hidden;
+  }
+  .task-item::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    transition: opacity 0.2s;
+  }
+  .task-item.p1::before { background: #f87171; }
+  .task-item.p2::before { background: #fbbf24; }
+  .task-item.p3::before { background: #818cf8; }
+  .task-item:hover {
+    background: var(--surface-hover);
+    border-color: rgba(255,255,255,0.08);
+    transform: translateX(4px);
+  }
+  .task-item.completing {
+    animation: completeAnim 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+  .task-item.removing {
+    animation: removeAnim 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes completeAnim {
+    0% { background: var(--surface); }
+    50% { background: rgba(52,211,153,0.08); }
+    100% { background: var(--surface); }
+  }
+  @keyframes removeAnim {
+    to { opacity: 0; transform: translateX(40px) scale(0.95); height: 0; padding: 0 16px; margin: 0; border-width: 0; }
+  }
+
+  /* Checkbox */
+  .checkbox {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 2px solid var(--text-muted);
+    background: transparent;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .checkbox:hover {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+  .checkbox.checked {
+    border-color: var(--success);
+    background: var(--success);
+  }
+  .checkbox.checked::after {
+    content: '';
+    display: block;
+    width: 6px;
+    height: 10px;
+    border: solid white;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translate(-1px, -1px);
+  }
+
+  .task-text {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+    transition: all 0.3s;
+    color: var(--text);
+  }
+  .task-item.done .task-text {
+    text-decoration: line-through;
+    color: var(--text-muted);
+    text-decoration-color: var(--text-dim);
+  }
+
+  .task-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .task-time {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+  .delete-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: all 0.2s;
+  }
+  .task-item:hover .delete-btn { opacity: 1; }
+  .delete-btn:hover { background: rgba(248,113,113,0.1); color: var(--danger); }
+
+  /* Empty state */
+  .empty-state {
+    text-align: center;
+    padding: 64px 32px;
+    color: var(--text-muted);
+  }
+  .empty-state .icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    opacity: 0.3;
+  }
+  .empty-state p {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .empty-state kbd {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+  }
+
+  /* Command palette */
+  .command-palette-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(8px);
+    z-index: 100;
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding-top: 20vh;
+    animation: fadeIn 0.15s;
+  }
+  .command-palette-overlay.open { display: flex; }
+  .command-palette {
+    width: 480px;
+    background: rgba(15,15,25,0.95);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+    overflow: hidden;
+    animation: scaleIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes fadeIn { from { opacity: 0; } }
+  @keyframes scaleIn { from { opacity: 0; transform: scale(0.96); } }
+  .command-palette input {
+    width: 100%;
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--border);
+    outline: none;
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 15px;
+    padding: 18px 20px;
+  }
+  .command-palette input::placeholder { color: var(--text-muted); }
+  .command-list {
+    max-height: 240px;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .command-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s;
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  .command-item:hover, .command-item.selected { background: var(--surface-hover); color: var(--text); }
+  .command-item .cmd-icon { width: 20px; text-align: center; opacity: 0.5; }
+  .command-item .cmd-key {
+    margin-left: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    background: var(--surface);
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+
+  /* Progress bar */
+  .progress-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: 50;
+    background: rgba(255,255,255,0.03);
+  }
+  .progress-bar .fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--gradient-1), var(--gradient-2), var(--gradient-3));
+    border-radius: 0 2px 2px 0;
+    transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 0 12px var(--accent-glow);
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* Toast notification */
+  .toast-container {
+    position: fixed;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: center;
+  }
+  .toast {
+    background: rgba(15,15,25,0.95);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-size: 13px;
+    color: var(--text-dim);
+    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    white-space: nowrap;
+  }
+  .toast.out { animation: toastOut 0.3s forwards; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
+  @keyframes toastOut { to { opacity: 0; transform: translateY(-8px) scale(0.96); } }
+
+  /* Responsive */
+  @media (max-width: 640px) {
+    .app { padding: 40px 16px 100px; }
+    .title { font-size: 32px; }
+    .command-palette { width: calc(100% - 32px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="ambient">
+  <div class="orb"></div>
+  <div class="orb"></div>
+  <div class="orb"></div>
+</div>
+<div class="grid-overlay"></div>
+
+<div class="progress-bar"><div class="fill" id="progressFill"></div></div>
+
+<div class="app">
+  <header class="header">
+    <div class="logo">FLUX // TODO</div>
+    <h1 class="title">What needs<br>to be done.</h1>
+    <div class="stats">
+      <span><span class="dot active"></span> <span id="activeCount">0</span> active</span>
+      <span><span class="dot done"></span> <span id="doneCount">0</span> done</span>
+    </div>
+  </header>
+
+  <div class="input-area">
+    <div class="input-wrapper">
+      <input type="text" id="taskInput" placeholder="Add a new task..." autocomplete="off" spellcheck="false">
+      <div class="priority-selector">
+        <button class="priority-btn p1" data-priority="1" title="High">!</button>
+        <button class="priority-btn p2" data-priority="2" title="Medium">!!</button>
+        <button class="priority-btn p3 selected" data-priority="3" title="Low">...</button>
+      </div>
+      <button class="add-btn" id="addBtn">+</button>
+    </div>
+    <div class="shortcut-hint"><kbd>&#8984;K</kbd> commands &middot; <kbd>Enter</kbd> add</div>
+  </div>
+
+  <div class="filters">
+    <button class="filter-btn active" data-filter="all">All<span class="count" id="countAll">0</span></button>
+    <button class="filter-btn" data-filter="active">Active<span class="count" id="countActive">0</span></button>
+    <button class="filter-btn" data-filter="done">Done<span class="count" id="countDone">0</span></button>
+  </div>
+
+  <div class="task-list" id="taskList"></div>
+</div>
+
+<!-- Command Palette -->
+<div class="command-palette-overlay" id="cmdOverlay">
+  <div class="command-palette">
+    <input type="text" id="cmdInput" placeholder="Type a command...">
+    <div class="command-list" id="cmdList"></div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const STORAGE_KEY = 'flux-todo-data';
+
+const commands = [
+  { id: 'clear-done', label: 'Clear completed tasks', icon: '&#10005;', key: '&#8984;D', action: clearDone },
+  { id: 'toggle-all', label: 'Toggle all tasks', icon: '&#10003;', key: '&#8984;&#8679;A', action: toggleAll },
+  { id: 'sort-priority', label: 'Sort by priority', icon: '&#8597;', key: '', action: sortByPriority },
+  { id: 'export', label: 'Export as text', icon: '&#8599;', key: '', action: exportTasks },
+];
+
+let tasks = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+let currentFilter = 'all';
+let selectedPriority = 3;
+let cmdSelectedIndex = 0;
+
+// Elements
+const taskInput = document.getElementById('taskInput');
+const taskList = document.getElementById('taskList');
+const addBtn = document.getElementById('addBtn');
+const cmdOverlay = document.getElementById('cmdOverlay');
+const cmdInput = document.getElementById('cmdInput');
+const cmdListEl = document.getElementById('cmdList');
+const progressFill = document.getElementById('progressFill');
+
+// Init
+render();
+taskInput.focus();
+
+// Event: Add task
+addBtn.addEventListener('click', addTask);
+taskInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && taskInput.value.trim()) addTask();
+});
+
+// Event: Priority buttons
+document.querySelectorAll('.priority-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.priority-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedPriority = parseInt(btn.dataset.priority);
+  });
+});
+
+// Event: Filter buttons
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFilter = btn.dataset.filter;
+    render();
+  });
+});
+
+// Event: Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  // Cmd+K or Ctrl+K: Command palette
+  if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+    e.preventDefault();
+    openCommandPalette();
+  }
+  // Cmd+D: Clear done
+  if ((e.metaKey || e.ctrlKey) && e.key === 'd' && !cmdOverlay.classList.contains('open')) {
+    e.preventDefault();
+    clearDone();
+  }
+  // Escape: Close palette or blur input
+  if (e.key === 'Escape') {
+    if (cmdOverlay.classList.contains('open')) closeCommandPalette();
+    else taskInput.blur();
+  }
+  // /: Focus input
+  if (e.key === '/' && document.activeElement !== taskInput && !cmdOverlay.classList.contains('open')) {
+    e.preventDefault();
+    taskInput.focus();
+  }
+});
+
+// Command palette
+function openCommandPalette() {
+  cmdOverlay.classList.add('open');
+  cmdInput.value = '';
+  cmdSelectedIndex = 0;
+  renderCommands('');
+  setTimeout(() => cmdInput.focus(), 50);
+}
+
+function closeCommandPalette() {
+  cmdOverlay.classList.remove('open');
+  taskInput.focus();
+}
+
+cmdOverlay.addEventListener('click', e => {
+  if (e.target === cmdOverlay) closeCommandPalette();
+});
+
+cmdInput.addEventListener('input', () => {
+  cmdSelectedIndex = 0;
+  renderCommands(cmdInput.value);
+});
+
+cmdInput.addEventListener('keydown', e => {
+  const filtered = getFilteredCommands(cmdInput.value);
+  if (e.key === 'ArrowDown') { e.preventDefault(); cmdSelectedIndex = Math.min(cmdSelectedIndex + 1, filtered.length - 1); renderCommands(cmdInput.value); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); cmdSelectedIndex = Math.max(cmdSelectedIndex - 1, 0); renderCommands(cmdInput.value); }
+  if (e.key === 'Enter' && filtered[cmdSelectedIndex]) { filtered[cmdSelectedIndex].action(); closeCommandPalette(); }
+});
+
+function getFilteredCommands(q) {
+  if (!q) return commands;
+  return commands.filter(c => c.label.toLowerCase().includes(q.toLowerCase()));
+}
+
+function renderCommands(q) {
+  const filtered = getFilteredCommands(q);
+  cmdListEl.innerHTML = filtered.map((cmd, i) => `
+    <div class="command-item${i === cmdSelectedIndex ? ' selected' : ''}" data-index="${i}">
+      <span class="cmd-icon">${cmd.icon}</span>
+      ${cmd.label}
+      ${cmd.key ? `<span class="cmd-key">${cmd.key}</span>` : ''}
+    </div>
+  `).join('');
+  cmdListEl.querySelectorAll('.command-item').forEach(el => {
+    el.addEventListener('click', () => {
+      filtered[parseInt(el.dataset.index)].action();
+      closeCommandPalette();
+    });
+  });
+}
+
+// Task operations
+function addTask() {
+  const text = taskInput.value.trim();
+  if (!text) return;
+  tasks.unshift({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    text,
+    done: false,
+    priority: selectedPriority,
+    createdAt: Date.now()
+  });
+  taskInput.value = '';
+  save();
+  render();
+  toast('Task added');
+}
+
+function toggleTask(id) {
+  const task = tasks.find(t => t.id === id);
+  if (!task) return;
+  task.done = !task.done;
+  if (task.done) {
+    const el = document.querySelector(`[data-id="${id}"]`);
+    if (el) el.classList.add('completing');
+  }
+  save();
+  setTimeout(() => render(), task.done ? 300 : 0);
+  toast(task.done ? 'Task completed' : 'Task reopened');
+}
+
+function deleteTask(id) {
+  const el = document.querySelector(`[data-id="${id}"]`);
+  if (el) {
+    el.classList.add('removing');
+    setTimeout(() => {
+      tasks = tasks.filter(t => t.id !== id);
+      save();
+      render();
+    }, 350);
+  } else {
+    tasks = tasks.filter(t => t.id !== id);
+    save();
+    render();
+  }
+  toast('Task removed');
+}
+
+function clearDone() {
+  const count = tasks.filter(t => t.done).length;
+  if (count === 0) { toast('No completed tasks'); return; }
+  tasks = tasks.filter(t => !t.done);
+  save();
+  render();
+  toast(`Cleared ${count} task${count > 1 ? 's' : ''}`);
+}
+
+function toggleAll() {
+  const allDone = tasks.every(t => t.done);
+  tasks.forEach(t => t.done = !allDone);
+  save();
+  render();
+  toast(allDone ? 'All tasks reopened' : 'All tasks completed');
+}
+
+function sortByPriority() {
+  tasks.sort((a, b) => a.priority - b.priority || a.createdAt - b.createdAt);
+  save();
+  render();
+  toast('Sorted by priority');
+}
+
+function exportTasks() {
+  const text = tasks.map(t => `[${t.done ? 'x' : ' '}] ${t.text}`).join('\n');
+  navigator.clipboard.writeText(text).then(() => toast('Copied to clipboard'));
+}
+
+// Render
+function render() {
+  const filtered = tasks.filter(t => {
+    if (currentFilter === 'active') return !t.done;
+    if (currentFilter === 'done') return t.done;
+    return true;
+  });
+
+  const activeCount = tasks.filter(t => !t.done).length;
+  const doneCount = tasks.filter(t => t.done).length;
+
+  document.getElementById('activeCount').textContent = activeCount;
+  document.getElementById('doneCount').textContent = doneCount;
+  document.getElementById('countAll').textContent = tasks.length;
+  document.getElementById('countActive').textContent = activeCount;
+  document.getElementById('countDone').textContent = doneCount;
+
+  // Progress
+  const total = tasks.length;
+  const pct = total > 0 ? (doneCount / total) * 100 : 0;
+  progressFill.style.width = pct + '%';
+
+  if (filtered.length === 0) {
+    taskList.innerHTML = `
+      <div class="empty-state">
+        <div class="icon">${currentFilter === 'done' ? '&#10003;' : currentFilter === 'active' ? '&#9744;' : '&#9634;'}</div>
+        <p>${currentFilter === 'done' ? 'No completed tasks yet.' : currentFilter === 'active' ? 'All tasks completed!' : 'No tasks yet.'}<br>
+        ${currentFilter === 'all' ? 'Press <kbd>/</kbd> to start typing.' : ''}</p>
+      </div>
+    `;
+    return;
+  }
+
+  taskList.innerHTML = filtered.map(task => {
+    const timeAgo = getTimeAgo(task.createdAt);
+    return `
+      <div class="task-item${task.done ? ' done' : ''} p${task.priority}" data-id="${task.id}">
+        <div class="checkbox${task.done ? ' checked' : ''}" onclick="toggleTask('${task.id}')"></div>
+        <span class="task-text">${escapeHtml(task.text)}</span>
+        <div class="task-meta">
+          <span class="task-time">${timeAgo}</span>
+          <button class="delete-btn" onclick="deleteTask('${task.id}')" title="Delete">&times;</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function getTimeAgo(ts) {
+  const diff = Date.now() - ts;
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'now';
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d`;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+}
+
+function toast(msg) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  document.getElementById('toastContainer').appendChild(el);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, 2000);
+}
+</script>
+</body>
+</html>
